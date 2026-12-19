@@ -395,6 +395,10 @@ pub(super) fn rules(ctx: &egui::Context) -> Vec<SettingRule> {
     tweak(&mut rules, "rawDefaults.resolution", |r| r.custom());
     tweak(&mut rules, "rawDefaults.resolutionUnit", |r| r.hidden());
     tweak(&mut rules, RECENT_FONTS, |r| r.custom());
+    // History States and Cache Levels alert on a value typed past their range (#25960).
+    for path in [super::custom_rows::HISTORY_STATES, super::custom_rows::CACHE_LEVELS] {
+        tweak(&mut rules, path, |r| r.custom());
+    }
     for path in ["guidesGridAndSlices.gridlineEvery", "guidesGridAndSlices.subdivisions"] {
         tweak(&mut rules, path, |r| r.custom());
     }
@@ -588,7 +592,7 @@ const TYPE_OPTIONS_GROUP: &str = "Type Options";
 pub(super) const TYPE_ENGINE_NOTE: &str = "type.textEngineNote";
 
 /// The Type page's check boxes (#17392): key, the reference application's label, and our own hover text.
-const TYPE_OPTIONS: [(&str, &str, &str); 7] = [
+const TYPE_OPTIONS: [(&str, &str, &str); 8] = [
     ("smartQuotes", "Use Smart Quotes", "Typed straight quotation marks become curly opening and closing marks."),
     ("missingGlyphProtection", "Enable Missing Glyph Protection", "Characters the chosen font has no shape for are drawn with a font that has them."),
     ("showFontNamesInEnglish", "Show Font Names in English", "Fonts made for other scripts are listed by their English name instead of their own."),
@@ -596,6 +600,11 @@ const TYPE_OPTIONS: [(&str, &str, &str); 7] = [
     ("setDefaultFontSizeAutomatically", "Set default font size automatically", "New type starts at a size that suits the document's resolution and the zoom."),
     ("enableGlyphAlternates", "Enable Type layer glyph alternates", "Selecting one character of a type layer offers its other forms in a flyout."),
     ("fillNewTypeLayersWithPlaceholder", "Fill new type layers with placeholder text", "A new type layer starts with sample words you can type over."),
+    (
+        "autoListDetection",
+        "Automatic detection of Bulleted and Numbered lists while typing",
+        "Typing 1., a), * or - and a space at the start of a paragraph turns it into a numbered, lettered or bulleted list item.",
+    ),
 ];
 
 /// The Interface group of `key`: Appearance (the mode, its themes and the canvas), Presentation (language, font size,
@@ -632,6 +641,11 @@ fn tweak(rules: &mut BTreeMap<String, SettingRule>, key: &str, change: impl FnOn
 fn label_override(key: &str) -> Option<&'static str> {
     Some(match key {
         "appearanceMode" => "Appearance Mode",
+        // Interface › Presentation, as the reference application labels the three rows (#25953). The search still
+        // finds them by "Language", "font size" and "scale" (the label's words and the key).
+        "language" => "UI Language",
+        "uiFontSize" => "UI Font Size",
+        "uiScale" => "UI Scaling",
         "arrowKeysRotateBrushTip" => "Arrow Keys Rotate Brush Tip",
         "exrAcesCg" => "Open color-less EXR as ACEScg",
         "darkTheme" => "Dark Theme",

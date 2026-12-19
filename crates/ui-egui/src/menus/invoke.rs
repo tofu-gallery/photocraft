@@ -95,6 +95,11 @@ pub(crate) fn invoke_typed(app: &mut PhotocraftApp, ctx: &egui::Context, id: &st
     {
         authorize(id, &params)?;
     }
+    // The macOS bar shows a menu whole from Show All Menu Items until another command runs: the app does not see its
+    // menus open and close (#14333).
+    if app.services.native_menu.is_some() && !id.starts_with(super::SHOW_ALL_ITEM) {
+        app.menu_show_all = super::ShowAll::default();
+    }
     // Ask before committing a pending Type box so cancelling the warning cannot add a history step.
     if matches!(id, "image.mode.grayscale" | "image.mode.bits32")
         && (params.is_null() || params.as_object().is_some_and(|object| object.is_empty()))
@@ -166,7 +171,7 @@ fn whole_frame_size(fields: &mut craft::ui::patterns::form_dialogs::DialogFields
     }
 }
 
-/// Layer › New › Convert to Frame without params: asks for the frame's name and size first.
+/// Convert to Frame without params, from either menu: asks for the frame's name and size first.
 fn frame_convert_dialog(app: &mut PhotocraftApp, id: &str) -> EngineResult<Value> {
     use craft::ui::contract::Bind;
     use craft::ui::patterns::form_dialogs::{DialogFields, FieldValue, ParamDialog, ParamLayout};
@@ -434,7 +439,7 @@ fn invoke_file_commands(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, 
                 // that says why, and nothing changes (#13923).
                 if let Some(problem) = photocraft_engine::data_sets_problem(&app.session, &text, &params) {
                     let reason = problem_text(&problem);
-                    let message = format!("{} {reason}", tl!("This file can't be imported as data sets."));
+                    let message = format!("{} {reason}", tl!("Could not parse the file contents as a data set."));
                     crate::dialogs::alerts::alert(app, message.clone());
                     return Err(message);
                 }
@@ -915,12 +920,12 @@ fn problem_text(problem: &photocraft_engine::ImportProblem) -> String {
     use photocraft_engine::ImportProblem as P;
     match problem {
         P::EmptyFile => tl!("The file is empty: it has no first line of variable names.").to_owned(),
-        P::TooManyNames => tl!("The first line lists more names than the document has variables.").to_owned(),
-        P::TooFewNames => tl!("The first line lists fewer names than the document has variables.").to_owned(),
-        P::UnknownName(name) => crate::i18n::fmt(tl!("'{name}' in the first line is not a variable in this document."), &[("name", name)]),
+        P::TooManyNames => tl!("There were too many variable names in the first line of the text file.").to_owned(),
+        P::TooFewNames => tl!("There were not enough variable names in the first line of the text file.").to_owned(),
+        P::UnknownName(name) => crate::i18n::fmt(tl!("The name '{name}' is not a variable in the current document."), &[("name", name)]),
         P::DuplicateName(name) => crate::i18n::fmt(tl!("'{name}' appears more than once in the first line."), &[("name", name)]),
-        P::MissingValue(set) => crate::i18n::fmt(tl!("Data set {set} lacks a value for at least one variable."), &[("set", &set.to_string())]),
-        P::ExtraValues(set) => crate::i18n::fmt(tl!("Data set {set} has more values than the first line has names."), &[("set", &set.to_string())]),
+        P::MissingValue(set) => crate::i18n::fmt(tl!("Data set {set} was incomplete."), &[("set", &set.to_string())]),
+        P::ExtraValues(set) => crate::i18n::fmt(tl!("Too many values were listed for data set {set}."), &[("set", &set.to_string())]),
     }
 }
 
@@ -1256,6 +1261,8 @@ fn invoke_view_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, p
                 }
                 crate::transform_tool::begin(app, ctx)?;
             }
+            // Picked in Warp mode, the box comes back with the warp held, as the reference does (#12493).
+            crate::transform_tool::hold_warp(app);
             let mode = crate::transform_tool::mode_for_command(id);
             crate::transform_tool::apply_menu_mode(app, ctx, mode);
             super::state::remember_transform_mode(app, ctx, id);
@@ -1374,6 +1381,7 @@ fn invoke_window_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str,
             app.ui.chrome.home = None;
             Ok(json!({"document": next}))
         })()),
+        _ if id.starts_with(super::SHOW_ALL_ITEM) => Some(show_all_items(app, ctx, id)),
         _ if id.starts_with(DOCUMENT_ITEM) => Some((|| {
             let count = app.session.documents().len();
             let next =
@@ -1387,6 +1395,21 @@ fn invoke_window_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str,
         })()),
         _ => None,
     }
+}
+
+/// Show All Menu Items (#14333): the top-level menu of the row's path shows every item, the hidden ones too, and the
+/// in-window bar opens it again (choosing the row closed it). The result lists the rows of the row's menu as they show
+/// now, so an agent sees what was hidden.
+fn show_all_items(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str) -> Result<Value, String> {
+    let path = super::show_all_path(id).filter(|path| super::TOP_MENUS.contains(&path[0].as_str())).ok_or("no such menu")?;
+    app.menu_show_all = super::ShowAll { full: Some(path[0].clone()), reopen: Some(ctx.cumulative_pass_nr() + 4), shown_as_title: false };
+    ctx.request_repaint();
+    let items: Vec<Value> = super::menu_rows(app)
+        .into_iter()
+        .filter(|row| row.path.starts_with(&path))
+        .map(|row| json!({"id": row.command.id, "label": row.label, "path": row.path, "enabled": row.enabled}))
+        .collect();
+    Ok(json!({"menu": path, "items": items}))
 }
 
 /// Pointer-dependent shell command; pixel picking and selection remain engine commands. A gesture in progress needs
