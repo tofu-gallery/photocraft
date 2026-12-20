@@ -40,7 +40,7 @@ fn app_with(files: Arc<ScriptedFiles>) -> (Box<PhotocraftApp>, Arc<ScriptedFiles
 }
 
 #[test]
-fn the_mac_save_pickers_identify_save_as_and_save_a_copy() {
+fn the_save_pickers_identify_save_as_and_save_a_copy() {
     use craft::host::target::Os;
 
     for os in [Os::Mac, Os::Windows, Os::Linux] {
@@ -51,7 +51,8 @@ fn the_mac_save_pickers_identify_save_as_and_save_a_copy() {
             menus::invoke(&mut app, &ctx, command, json!({})).unwrap();
             let request = files.requests().pop().expect("a save picker request");
             assert_eq!(request.kind, PickKind::Save);
-            let expected = (os == Os::Mac && !label.is_empty()).then_some(label);
+            // Titled on every OS, not only macOS (#26070).
+            let expected = (!label.is_empty()).then_some(label);
             assert_eq!(request.title.as_deref(), expected, "{command} on {os:?}");
             cancel(&files);
             app.poll_file_dialog();
@@ -679,6 +680,35 @@ fn scripts_browse_extendscript_picks_report_the_error() {
     app.poll_file_dialog();
     assert!(app.ui.status_error);
     assert!(app.ui.status.contains("not Photoshop ExtendScript"), "{}", app.ui.status);
+}
+
+#[test]
+fn untitled_save_as_starts_in_the_last_open_or_save_folder_while_it_exists() {
+    let (mut first, _, _) = app();
+    let last = tempfile::tempdir().unwrap();
+    first.push_recent(&last.path().join("previous.psd").to_string_lossy());
+    let recent = first.session.prefs().file_handling.recent_files.clone();
+    let (mut app, files, _) = app();
+    app.session.prefs.edit(|p| p.file_handling.recent_files = recent);
+    app.sync_recent();
+    let ctx = app.ctx().clone();
+    let export = tempfile::tempdir().unwrap();
+    app.pick_export("export.png", |_, _| Ok(Value::Null)).unwrap();
+    answer(&files, chose(&export.path().join("export.png").to_string_lossy()));
+    app.poll_file_dialog();
+
+    menus::invoke(&mut app, &ctx, "file.saveAs", json!({})).unwrap();
+    assert_eq!(last_request(&files).directory.as_deref(), Some(last.path()));
+    cancel(&files);
+    app.poll_file_dialog();
+    last.close().unwrap();
+    menus::invoke(&mut app, &ctx, "file.saveAs", json!({})).unwrap();
+    assert!(last_request(&files).directory.is_none());
+    cancel(&files);
+    app.poll_file_dialog();
+
+    app.pick_export("export.png", |_, _| Ok(Value::Null)).unwrap();
+    assert_eq!(last_request(&files).directory.as_deref(), Some(export.path()));
 }
 
 #[test]
