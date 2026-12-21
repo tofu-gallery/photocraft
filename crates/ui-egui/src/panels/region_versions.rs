@@ -87,7 +87,7 @@ pub(crate) fn options_bar_layout(app: &PhotocraftApp) -> u64 {
 fn options_bar_of(app: &PhotocraftApp, transform: Option<u64>) -> u64 {
     let panels = (
         super::panel_docking::is_shown(app, "brushSettings"),
-        super::panel_docking::is_shown(app, "cloneSource"),
+        super::panel_docking::window_menu_checked(app, "cloneSource"),
         app.ui.tool == Tool::Note && super::panel_docking::is_checked(app, "notes"),
         app.ui.tool_preset_picker,
     );
@@ -252,6 +252,9 @@ pub(crate) fn panel(app: &PhotocraftApp, id: &str) -> u64 {
                 app.ui.tool == Tool::Type && app.ui.text_edit.is_some(),
                 super::info::tool_color_picker_open(app),
                 super::info::rotate_view_hint_blocked_by_canvas_tool(app),
+                // The idle Move hint leaves while a transform is open and returns on cancel,
+                // even if the pointer and document revision have not changed (#25469).
+                app.ui.tool == Tool::Move && app.ui.transform.is_some(),
             );
             version(app, (pointer, sample, crop, gradient, app.ui.analysis.hide_color_samplers, hints))
         }
