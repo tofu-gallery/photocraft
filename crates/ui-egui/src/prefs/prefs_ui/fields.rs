@@ -640,6 +640,9 @@ pub(super) fn rules(ctx: &egui::Context) -> Vec<SettingRule> {
         "interface.density",
         "unitsAndRulers.showRulers",
         "rawDefaults.ignoreXmpSidecars",
+        // The Content Credentials (Beta): Document Settings group (#16838) is drawn by a later part of the issue; until
+        // then prefs.set and Reset Section reach it.
+        "historyLog.contentCredentials",
         // #17388: Tooltips is one row on the Notifications page; these two settings stay in the file for
         // the shell's readers and for files written before the move.
         "interface.showTooltips",
@@ -668,7 +671,7 @@ pub(super) fn rules(ctx: &egui::Context) -> Vec<SettingRule> {
         tweak(&mut rules, "performance.multithreadedCompositing", |r| r.hidden());
     }
     tweak(&mut rules, "performance.foregroundCompositeCaching", |r| {
-        r.label("Foreground Composite Caching").help("Reuse rendered layers above the edited layer to speed up GPU compositing. Applies at once.")
+        r.label("Foreground Composite Caching").help("Cache layers above the active layer, for potentially improved compositing performance.")
     });
     tweak(&mut rules, "tools.eraseWithBrushTipOnStylusEraser", |r| {
         r.label("Use Paintbrush Tip to Erase While Using a Stylus Eraser")
@@ -737,6 +740,9 @@ pub(super) fn rules(ctx: &egui::Context) -> Vec<SettingRule> {
     }
     // The sharpening checkbox uses the saved medium's None value as off. Its two selects stay visible when off.
     tweak(&mut rules, "rawDefaults.colorSpace", |r| r.custom_rows());
+    // Intent and Simulate Paper & Ink are greyed unless Color space is a CMYK one (#17772).
+    tweak(&mut rules, super::custom_rows::RAW_INTENT, |r| r.custom_rows());
+    tweak(&mut rules, super::custom_rows::RAW_SIMULATE_PAPER_INK, |r| r.custom_rows());
     tweak(&mut rules, "rawDefaults.sharpenFor", |r| r.custom_rows());
     tweak(&mut rules, "rawDefaults.sharpenAmount", |r| r.label("Amount").custom_rows());
     // Rows that draw their own label or heading, so the window adds none: the Appearance page (Appearance Mode, the
@@ -1295,6 +1301,7 @@ fn label_override(key: &str) -> Option<&'static str> {
         "openInCameraRaw" => "Open in RAW Develop",
         "openAsSmartObject" => "Open as Smart Object",
         "writeXmpSidecars" => "Sidecars",
+        "simulatePaperInk" => "Simulate Paper & Ink",
         "workflowPreset" => "Preset",
         // Guides, Grid & Slices › Hover layer bounds, the reference's three row labels.
         "hoverLineColor" => "Line Color",
