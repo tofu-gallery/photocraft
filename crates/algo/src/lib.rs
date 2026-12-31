@@ -31,6 +31,8 @@ pub mod channel_noise;
 #[cfg(test)]
 mod clouds_tiling_tests;
 #[cfg(test)]
+mod color_halftone_grid_origin_tests;
+#[cfg(test)]
 mod color_halftone_lab_tests;
 pub mod color_to_alpha;
 pub mod content_aware;
@@ -2307,6 +2309,8 @@ mod reduce_noise_feather_tests;
 mod reduce_noise_jpeg_tests;
 #[cfg(test)]
 mod reduce_noise_sharpen_tests;
+#[cfg(test)]
+mod reduce_noise_strength_tests;
 #[cfg(test)]
 mod ripple_pattern_tests;
 #[cfg(test)]
